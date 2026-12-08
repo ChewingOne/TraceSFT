@@ -680,5 +680,11 @@ def _show_comparison(store):
                     item["response"] or item["error"],
                     answer=bool(item["response"]),
                 )
-                st.caption(item["numeric"]["reason"])
+                reason_raw = item["numeric"]["reason"]
+                reason_en_map = {
+                    "归一化数值一致": "Normalized numeric value & unit match ground truth",
+                    "归一化数值不一致": "Normalized numeric value or unit scale mismatch",
+                    "未提取到可判定数值": "No parseable final numeric answer extracted",
+                }
+                st.caption(reason_en_map.get(reason_raw, reason_raw) if is_en() else reason_raw)
         download_json(t("下载逐题对照报告", "Download Paired Comparison JSON"), result, "sft-comparison.json")
