@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracesft"
+version = "0.1.0"
+description = "Optimizer-step provenance, tamper-evident QLoRA audit, and budgeted data debugging workbench for LLM supervised fine-tuning."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "streamlit>=1.40",
+]
+
+[project.optional-dependencies]
+figures = [
+    "matplotlib>=3.9",
+]
+
+[project.urls]
+Homepage = "https://github.com/ChewingOne/TraceSFT"
+Repository = "https://github.com/ChewingOne/TraceSFT"
+
+[tool.setuptools.packages.find]
+include = ["thesis_system*"]

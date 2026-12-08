@@ -1,0 +1,29 @@
+# Python bytecode & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local runtime state & secrets (never commit credentials or large weights)
+.thesis/
+demo_workspace/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.safetensors
+.env
+.env.*
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

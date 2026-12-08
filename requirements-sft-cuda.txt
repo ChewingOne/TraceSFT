@@ -1,0 +1,8 @@
+# Use a CUDA-enabled PyTorch build that supports the provisioned GPU and driver.
+transformers==4.55.4
+tokenizers==0.21.4
+peft==0.17.1
+bitsandbytes==0.47.0
+accelerate==1.10.1
+huggingface-hub==0.34.4
+safetensors==0.6.2

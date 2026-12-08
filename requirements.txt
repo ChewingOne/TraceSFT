@@ -1,0 +1,2 @@
+# Core Web Workbench & Offline Demo dependencies (Python >= 3.11, zero GPU required)
+streamlit>=1.40
