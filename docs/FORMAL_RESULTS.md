@@ -23,7 +23,7 @@ python3 scripts/verify_formal_results.py
 | Base (0 steps) | — | — | — | 20.0% (16) | 22.0% (22) | 13/47 | `(1+25)/53 = 49.06%` |
 | Original SFT (48 steps) | 0 | 0.0% | 0.0% (0) | 40.0% (32) | 35.0% (35) | 17/47 | `(1+2)/53 = 5.66%` |
 | Static Repair (`general_quality`) ★ | **27** (11 + 16) | **51.9%** (27) | 0.0% (0) | **45.0%** (36) | **42.0%** (42) | 20/47 | `(1+2)/53 = 5.66%` |
-| Diagnosis Repair (`diagnosis`) | 14 (6 + 8) | 26.9% (14) | **31.3%** (5) | 38.8% (31) | 38.0% (38) | 19/47 | **`(1+1)/53 = 3.77%`** |
+| Diagnosis Repair (`diagnosis`) | 14 (6 + 8) | 26.92% (14) | **31.25%** (5) | 38.8% (31) | 38.0% (38) | 19/47 | **`(1+1)/53 = 3.77%`** |
 
 ★ Dev locking compares the three SFT arms (Base as reference). All three SFT arms tied at `3/42` on dev unit $r_U$; Static won the dev accuracy tie-break (`36/80`, `activation_id = 28bd89d6`) and stayed first on holdout (`42/100`), while Diagnosis moved ahead of Original on holdout (`38` vs. `35`).
 
@@ -40,7 +40,7 @@ Conditioned on this single-seed training run (not capturing cross-seed variance)
 ## 4. Budgeted Debugging, Verified Cases, and Provenance Boundaries
 
 - **Budget & Unique Rows**: Under `B = 32` inspected candidate rows per arm, queue overlap was `9/32`. Across both arms, **41 patch applications** (`27` Static + `14` Diagnosis) covered **32 unique training rows** (`9` patched by both), all matching frozen references in this controlled study (`0` false edits).
-- **Complementarity**: Static densely repairs explicit noise (`42/100` holdout) yet **recovers `0/16`** hidden year-column defects; Diagnosis uniquely recovers **`5/16 (31.3%)`** hidden year-column defects and lowers holdout unit $r_U$ from `5.66%` (`(1+2)/53`) to `3.77%` (`(1+1)/53`) by reducing unresolved unit outputs (all three SFT arms share `1/53` confirmed unit errors).
+- **Complementarity**: Static densely repairs explicit noise (`42/100` holdout) yet **recovers `0/16` (`0.00%`)** hidden year-column defects; Diagnosis uniquely recovers **`5/16 (31.25%)`** hidden year-column defects and lowers holdout unit $r_U$ from `5.66%` (`(1+2)/53`) to `3.77%` (`(1+1)/53`) by reducing unresolved unit outputs (all three SFT arms share `1/53` confirmed unit errors).
 - **Verified Holdout Cases**:
   - `tatqa-c068041c`: Static `-0.7` (`unresolved`) → Diagnosis `-0.7 million` (`pass`, gold `-0.7 million`).
   - `tatqa-b9052616`: Static `0 million` (`fail`) → Diagnosis `-6 million` (`pass`, gold `-6 million`).
@@ -52,5 +52,5 @@ Conditioned on this single-seed training run (not capturing cross-seed variance)
   All `41/41` applied patches match `clean_record_sha256` in `posthoc_defect_audit_map.json` bit-for-bit (`0` false edits).
 - **Verified Reverse Step-Consumption Cases**:
   - `tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0` (gross-profit growth `48.61 million` → `48.61%`, formula AST replay `(251.9 - 169.5) / 169.5 → 48.61356932...`), traced to optimizer steps `[13, 25, 38]` (`30 + 30 + 30 = 90` supervised tokens) with `source_record_sha256 = 16d409e8...` matching `after_sha256`.
-  - `tatqa-eb203d3e-16db-48c5-8b9f-74704155cc37` (hidden year-column defect `81.8 million` → `45.3 million`, directly nominated by a dev year-column error and verified via `year_column_arithmetic`), traced to steps `[7, 17, 33]` with `source_record_sha256 = 36bf0b76...` matching `after_sha256`.
+  - `tatqa-eb203d3e-1930-4e46-807d-bcc79f4a109a` (hidden year-column defect `81.8 million` → `45.3 million`, directly nominated by a dev year-column error and verified via `year_column_arithmetic`), traced to steps `[7, 17, 33]` (`29 + 29 + 29 = 87` supervised tokens) with `source_record_sha256 = 36bf0b76...` matching `after_sha256`.
 - **Offline Evidence Projector**: In the three restricted modes (`plan`, `diagnosis`, `repair`), the structured projector excludes all holdout-tagged (`split=model_test`) jobs and artifacts before truncation (**29** items with **0** holdout-tagged entries in the formal workspace; **26** items with **0** holdout-tagged entries in the 8/4/4 tutorial). Protocol metadata still retains holdout split ID/hash/size, while `status` (`19/29`) and `results` (`11/29`) intentionally expose holdout-tagged execution/comparison entries. Live LLM querying is optional online.

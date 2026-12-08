@@ -25,7 +25,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = REPO_ROOT / "formal_audit_bundle"
 DEMO_SID = "tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0"
-YEAR_SID = "tatqa-eb203d3e-16db-48c5-8b9f-74704155cc37"
+YEAR_SID = "tatqa-eb203d3e-1930-4e46-807d-bcc79f4a109a"
 
 
 def _sha256(path: Path) -> str:
@@ -167,8 +167,8 @@ def main() -> None:
         print(
             f"  {label:16s} | Auto+Human={auto_n:2d}+{human_n:2d} "
             f"(formula={methods['replay_published_arithmetic']}, year_tbl={methods['year_column_arithmetic']}, human={human_n}) "
-            f"| Recall={matched_clean}/{len(by_defect_sid)} ({matched_clean/len(by_defect_sid):.1%}) "
-            f"| Year-Col={yr_hits}/{year_total} ({yr_hits/year_total:.1%}) | Clean SHA Match={matched_clean}/{len(pub['patches'])}"
+            f"| Recall={matched_clean}/{len(by_defect_sid)} ({matched_clean/len(by_defect_sid):.2%}) "
+            f"| Year-Col={yr_hits}/{year_total} ({yr_hits/year_total:.2%}) | Clean SHA Match={matched_clean}/{len(pub['patches'])}"
         )
 
     # 5. Verify paper holdout cases
@@ -195,15 +195,19 @@ def main() -> None:
     assert all(r["source_record_sha256"] == patch["after_sha256"] for r in hits)
     assert test_run["training_source"]["run_id"] == dev_run["run_id"]
 
-    yr_patch = next(p for p in dg_pub["patches"] if p["sample_id"].startswith("tatqa-eb203d3e"))
-    yr_hits_cons = [r for r in cons if r["sample_id"] == yr_patch["sample_id"]]
+    yr_patch = next(p for p in dg_pub["patches"] if p["sample_id"] == YEAR_SID)
+    yr_hits_cons = [r for r in cons if r["sample_id"] == YEAR_SID]
+    yr_steps = [r["optimizer_step"] for r in yr_hits_cons]
+    yr_toks = [r["supervised_tokens"] for r in yr_hits_cons]
     assert yr_patch["verification"]["method"] == "year_column_arithmetic"
+    assert yr_steps == [7, 17, 33], f"Unexpected year-col steps: {yr_steps}"
+    assert sum(yr_toks) == 87, f"Unexpected year-col tokens: {yr_toks}"
     assert all(r["source_record_sha256"] == yr_patch["after_sha256"] for r in yr_hits_cons)
     print(
         f"\n[OK] 6. Step-Level Provenance Verified:\n"
-        f"  Formula Case : {DEMO_SID[:14]} -> steps {steps} ({'+'.join(map(str, toks))} = {sum(toks)} tok), hash={patch['after_sha256'][:20]}...\n"
-        f"  Year-Col Case: {yr_patch['sample_id'][:14]} -> method=year_column_arithmetic, "
-        f"steps {[r['optimizer_step'] for r in yr_hits_cons]}, hash={yr_patch['after_sha256'][:20]}..."
+        f"  Formula Case : {DEMO_SID} -> steps {steps} ({'+'.join(map(str, toks))} = {sum(toks)} tok), hash={patch['after_sha256'][:20]}...\n"
+        f"  Year-Col Case: {YEAR_SID} -> method=year_column_arithmetic, "
+        f"steps {yr_steps} ({'+'.join(map(str, yr_toks))} = {sum(yr_toks)} tok), hash={yr_patch['after_sha256'][:20]}..."
     )
 
 

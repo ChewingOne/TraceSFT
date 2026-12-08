@@ -79,8 +79,8 @@ Single-seed (`data_seed=17`) 4-arm controlled defect study on isolated **256 / 8
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Base (0 steps)** | — | — | — | 20.0% (16) | 22.0% (22) | 49.06% |
 | **Original SFT (48 steps)** | 0 | 0.0% | 0.0% (0) | 40.0% (32) | 35.0% (35) | 5.66% |
-| **Static Repair** ★ | **27** (11+16) | **51.9%** (27) | 0.0% (0) | **45.0%** (36) | **42.0%** (42) | 5.66% |
-| **Diagnosis Repair** | 14 (6+8) | 26.9% (14) | **31.3%** (5) | 38.8% (31) | 38.0% (38) | **3.77%** |
+| **Static Repair** ★ | **27** (11+16) | **51.92%** (27) | 0.00% (0) | **45.0%** (36) | **42.0%** (42) | 5.66% |
+| **Diagnosis Repair** | 14 (6+8) | 26.92% (14) | **31.25%** (5) | 38.8% (31) | 38.0% (38) | **3.77%** |
 
 - ★ All three SFT arms tied at `3/42` on dev unit $r_U$; Static won dev tie-break (`36/80`, `activation_id = 28bd89d6`) and stayed top on holdout (`42/100`), while Diagnosis moved ahead of Original (`38` vs. `35`).
 - Under $B{=}32$ inspected rows/arm, Static (`27`) and Diagnosis (`14`) applied **41 patches across 32 unique training rows** (9 overlapping), all matching frozen references in this controlled study.
