@@ -121,7 +121,8 @@ TraceSFT/
 If you find TraceSFT useful in your research or engineering workflows, please cite our DASFAA 2027 Demonstration Track paper:
 
 ```bibtex
-@inproceedings{tracesft2027dasfaa,
+@inproceedings{zheng2027tracesft,
+  author    = {Zhiyong Zheng},
   title     = {TraceSFT: Optimizer-Step Provenance and Budgeted Data Debugging for LLM Fine-Tuning},
   booktitle = {Proceedings of the 32nd International Conference on Database Systems for Advanced Applications (DASFAA 2027), Demonstration Track},
   year      = {2027},
