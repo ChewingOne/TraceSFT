@@ -8,6 +8,12 @@
 
 ---
 
+## Demo Video (4 min, English Narrated)
+
+https://github.com/user-attachments/assets/9352f2b5-3350-4cd8-a9a7-3b8958e30048
+
+---
+
 ## Two Ways to Audit & Try TraceSFT (Zero GPU Required)
 
 To keep this repository lightweight and transparent, we clearly separate our **formal paper verification bundle** from our **synthetic interactive tutorial**:
