@@ -8,6 +8,12 @@
 
 ---
 
+## Demo Video 
+
+https://github.com/user-attachments/assets/9352f2b5-3350-4cd8-a9a7-3b8958e30048
+
+
+
 ## Architecture Overview
 
 ![TraceSFT Architecture](assets/fig1_architecture.png)
