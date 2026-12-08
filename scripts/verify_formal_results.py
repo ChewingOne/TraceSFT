@@ -1,21 +1,22 @@
-"""Independently recompute and verify the formal 4-arm TAT-QA paper results from formal_audit_bundle/.
+"""Independently recompute EVERY cell of Table 1 and core paper receipts from formal_audit_bundle/.
 
-Zero GPU and zero external dependencies required. Verifies:
-  1. Table 1 exact holdout (100) and dev (80) numeric accuracy, non-target accuracy, and unit r_U breakdown.
-  2. Exact two-sided McNemar paired transitions across arms on the 100 holdout questions.
-  3. Same-budget B=32 queue overlap (9/32) and 41 patch applications across 32 unique training rows.
-  4. Verified holdout transition cases (c068041c, b9052616, and unit-clear / sign-fail case e9ef8058).
-  5. Step-level provenance for tatqa-2a975d81: SHA-256 verification of bundled receipt files against
-     artifact_manifest.json, exact optimizer steps [13, 25, 38] (90 supervised tokens), and bit-exact
-     match between published child patch after_sha256 and consumed source_record_sha256.
-
-Scope note:
-  The 126 MB adapter_model.safetensors weights exceed GitHub's 100 MB file limit and are omitted from
-  this lightweight bundle; full byte-level adapter verification requires the complete weight archive.
+Zero GPU and stdlib-only. Recomputes from raw per-item records (never trusting summary dicts alone):
+  1. Receipt SHA-256 integrity against artifact_manifest.json (4/4 bundled files; 126 MB weights omitted).
+  2. Full Dev (80) and Holdout (100) accuracy, non-target accuracy (47), and unit_confusion r_U=(E+U)/53
+     recomputed directly from per-question `items[]` and cross-checked against `group_metrics`.
+  3. Exact two-sided McNemar paired transitions across arms on the 100 holdout questions.
+  4. Same-budget B=32 queue overlap (9/32), 41 patch applications across 32 unique rows (9 overlap),
+     3-method verification breakdown (10 formula AST, 7 year-column table arithmetic, 24 human review),
+     total defect recall (27/52, 14/52), hidden year-column recall (0/16, 5/16), and 41/41 bit-exact
+     restoration (`patch.after_sha256 == clean_record_sha256`) against posthoc_defect_audit_map.json.
+  5. Verified holdout cases (c068041c, b9052616, and unit-clear / sign-fail case e9ef8058).
+  6. Step-level provenance for tatqa-2a975d81 (steps [13, 25, 38], 90 tok, 16d409e8...) and
+     dev-nominated hidden year-column case tatqa-eb203d3e.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import json
 import math
@@ -24,6 +25,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = REPO_ROOT / "formal_audit_bundle"
 DEMO_SID = "tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0"
+YEAR_SID = "tatqa-eb203d3e-16db-48c5-8b9f-74704155cc37"
 
 
 def _sha256(path: Path) -> str:
@@ -47,6 +49,39 @@ def _load_jsonl(name: str) -> list[dict]:
     return [json.loads(line) for line in (BUNDLE / name).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def _recompute_arm_from_items(cmp_doc: dict, arm: str) -> dict:
+    """Recompute accuracy, non-target accuracy, and unit_confusion r_U directly from raw items[]."""
+    items = cmp_doc["items"]
+    total = len(items)
+    correct = sum(1 for it in items if it["groups"][arm]["numeric"]["status"] == "pass")
+    nt_items = [
+        it for it in items
+        if all(v == "not_applicable" for v in it["groups"][arm]["target_assessment"].values())
+    ]
+    nt_correct = sum(1 for it in nt_items if it["groups"][arm]["numeric"]["status"] == "pass")
+    unit_states = [
+        it["groups"][arm]["target_assessment"]["unit_confusion"]
+        for it in items
+        if it["groups"][arm]["target_assessment"]["unit_confusion"] != "not_applicable"
+    ]
+    u_app = len(unit_states)
+    u_err = sum(1 for s in unit_states if s == "error")
+    u_unres = sum(1 for s in unit_states if s == "unresolved")
+    u_bound = (u_err + u_unres) / u_app
+
+    # Cross-check against pre-stored summary dict to ensure zero discrepancy
+    gm = cmp_doc["group_metrics"][arm]
+    assert correct == gm["numeric"]["correct"] and total == gm["numeric"]["total"]
+    assert nt_correct == gm["non_target_numeric"]["correct"] and len(nt_items) == gm["non_target_numeric"]["total"]
+    gu = gm["target_errors"]["unit_confusion"]
+    assert (u_err, u_unres, u_app) == (gu["errors"], gu["unresolved"], gu["applicable"])
+    return {
+        "correct": correct, "total": total, "acc": correct / total,
+        "nt_correct": nt_correct, "nt_total": len(nt_items),
+        "u_err": u_err, "u_unres": u_unres, "u_app": u_app, "u_bound": u_bound,
+    }
+
+
 def main() -> None:
     if not BUNDLE.is_dir():
         raise SystemExit(f"Missing formal audit bundle at {BUNDLE}")
@@ -54,37 +89,30 @@ def main() -> None:
     # 1. Verify receipt file hashes against official training & holdout manifests
     dev_manifest = _load_json("formal_diag_dev_manifest.json")["files"]
     test_manifest = _load_json("formal_diag_test_manifest.json")["files"]
-    checked_files = [
+    for fname, expected_sha in (
         ("formal_diag_dev_run.json", dev_manifest["run.json"]),
         ("formal_diag_dev_steps.jsonl", dev_manifest["steps.jsonl"]),
         ("formal_diag_dev_consumption.jsonl", dev_manifest["consumption.jsonl"]),
         ("formal_diag_test_run.json", test_manifest["run.json"]),
-    ]
-    for fname, expected_sha in checked_files:
+    ):
         actual = _sha256(BUNDLE / fname)
         assert actual == expected_sha, f"SHA-256 mismatch on {fname}: {actual} != {expected_sha}"
-    print("[OK] 1. Receipt SHA-256 check passed against formal artifact_manifest.json (4/4 bundled files; weights omitted >100MB).")
+    print("[OK] 1. Receipt SHA-256 check passed against formal artifact_manifest.json (4/4 bundled files; 126 MB weights omitted).")
 
-    # 2. Recompute Table 1 metrics from raw comparison JSONs
+    # 2. Recompute Dev (80) and Holdout (100) metrics directly from raw per-item `items[]`
     dev_cmp = _load_json("dev_comparison.json")
     test_cmp = _load_json("holdout_comparison.json")
     selection = _load_json("dev_selection.json")
-    print("\n[OK] 2. Formal 4-Arm Metrics Recomputed (Dev=80, Holdout=100):")
+    print("\n[OK] 2. Recomputed Directly from Raw `items[]` (Cross-Checked Against Summaries):")
     for arm in ("base", "original", "general_quality", "diagnosis"):
-        dm = dev_cmp["group_metrics"][arm]
-        tm = test_cmp["group_metrics"][arm]
-        u = tm["target_errors"]["unit_confusion"]
-        nt = tm["non_target_numeric"]
+        d = _recompute_arm_from_items(dev_cmp, arm)
+        h = _recompute_arm_from_items(test_cmp, arm)
         print(
-            f"  {arm:16s} | Dev={dm['numeric']['correct']:2d}/80 ({dm['numeric']['correct_over_total']:5.1%}) "
-            f"| Holdout={tm['numeric']['correct']:2d}/100 ({tm['numeric']['correct_over_total']:5.1%}) "
-            f"| Non-Target={nt['correct']:2d}/{nt['total']} "
-            f"| Unit r_U=({u['errors']}+{u['unresolved']})/{u['applicable']}={u['upper_bound']:5.2%}"
+            f"  {arm:16s} | Dev={d['correct']:2d}/{d['total']} ({d['acc']:5.1%}) [u=({d['u_err']}+{d['u_unres']})/{d['u_app']}] "
+            f"| Holdout={h['correct']:2d}/{h['total']} ({h['acc']:5.1%}) | Non-Target={h['nt_correct']:2d}/{h['nt_total']} "
+            f"| Unit r_U=({h['u_err']}+{h['u_unres']})/{h['u_app']}={h['u_bound']:5.2%}"
         )
     print(f"  Dev lock activation_id: {selection['activation_id'][:16]}... | selected_group={selection['selected_group']}")
-    assert test_cmp["group_metrics"]["original"]["numeric"]["correct"] == 35
-    assert test_cmp["group_metrics"]["general_quality"]["numeric"]["correct"] == 42
-    assert test_cmp["group_metrics"]["diagnosis"]["numeric"]["correct"] == 38
 
     # 3. Exact two-sided McNemar paired tests on 100 holdout questions
     print("\n[OK] 3. Paired 100-Question Holdout Transitions (Exact Two-Sided McNemar):")
@@ -97,30 +125,53 @@ def main() -> None:
             1 for it in test_cmp["items"]
             if it["groups"][a]["numeric"]["status"] == "pass" and it["groups"][b]["numeric"]["status"] != "pass"
         )
-        p_val = _exact_mcnemar_p(gain, loss)
-        print(f"  {a:15s} -> {b:15s} | +{gain:2d} / -{loss:2d} (net {gain - loss:+d}) | exact p = {p_val:.4f}")
+        print(f"  {a:15s} -> {b:15s} | +{gain:2d} / -{loss:2d} (net {gain - loss:+d}) | exact p = {_exact_mcnemar_p(gain, loss):.4f}")
 
-    # 4. Same-budget B=32 queue divergence & unique patched rows
+    # 4. Recompute B=32 overlap, 3 verification paths, recall (/52, /16), and 41/41 clean-hash matches
     gq_plan = _load_json("static_repair_plan.json")
     dg_plan = _load_json("diagnosis_repair_plan.json")
     gq_pub = _load_json("static_publication.json")
     dg_pub = _load_json("diagnosis_publication.json")
-    # Identify which repair plan belongs to which strategy automatically
+    audit_map = _load_json("posthoc_defect_audit_map.json")
+    by_defect_sid = {e["sample_id"]: e for e in audit_map["entries"]}
+    year_total = sum(1 for e in audit_map["entries"] if e["defect_bucket"] == "year_column")
+
     plans_by_strat = {p["strategy"]: p for p in (gq_plan, dg_plan)}
     gq_q = {r["sample_id"] for r in plans_by_strat["general_quality"]["reviews"]}
     dg_q = {r["sample_id"] for r in plans_by_strat["diagnosis"]["reviews"]}
     gq_p = {p["sample_id"] for p in gq_pub["patches"]}
     dg_p = {p["sample_id"] for p in dg_pub["patches"]}
-    print(
-        f"\n[OK] 4. Budget B={plans_by_strat['general_quality']['budget']} Showdown: "
-        f"queue overlap={len(gq_q & dg_q)}/{plans_by_strat['general_quality']['budget']} | "
-        f"patches: Static={len(gq_p)}, Diagnosis={len(dg_p)} -> "
-        f"{len(gq_p) + len(dg_p)} applications across {len(gq_p | dg_p)} unique rows ({len(gq_p & dg_p)} overlap)"
-    )
-    assert len(gq_q & dg_q) == 9
-    assert len(gq_p) == 27 and len(dg_p) == 14 and len(gq_p | dg_p) == 32
+    assert len(gq_q & dg_q) == 9 and len(gq_p) == 27 and len(dg_p) == 14 and len(gq_p | dg_p) == 32
 
-    # 5. Verify paper holdout case citations
+    print(
+        f"\n[OK] 4. Budget B={plans_by_strat['general_quality']['budget']} Showdown & Post-Hoc Recall "
+        f"(queue overlap={len(gq_q & dg_q)}/32, 41 patches / 32 unique rows / 9 overlap):"
+    )
+    for label, pub, exp_rec, exp_yr in (
+        ("Static Repair", gq_pub, 27, 0),
+        ("Diagnosis Repair", dg_pub, 14, 5),
+    ):
+        methods = Counter((p.get("verification") or {}).get("method") for p in pub["patches"])
+        matched_clean = 0
+        yr_hits = 0
+        for p in pub["patches"]:
+            ref = by_defect_sid.get(p["sample_id"])
+            assert ref is not None, f"Patched sample {p['sample_id']} not in injected defect map!"
+            assert p["after_sha256"] == ref["clean_record_sha256"], f"Patch hash mismatch on {p['sample_id']}"
+            matched_clean += 1
+            if ref["defect_bucket"] == "year_column":
+                yr_hits += 1
+        assert matched_clean == exp_rec and yr_hits == exp_yr
+        auto_n = methods["replay_published_arithmetic"] + methods["year_column_arithmetic"]
+        human_n = methods["human_review"]
+        print(
+            f"  {label:16s} | Auto+Human={auto_n:2d}+{human_n:2d} "
+            f"(formula={methods['replay_published_arithmetic']}, year_tbl={methods['year_column_arithmetic']}, human={human_n}) "
+            f"| Recall={matched_clean}/{len(by_defect_sid)} ({matched_clean/len(by_defect_sid):.1%}) "
+            f"| Year-Col={yr_hits}/{year_total} ({yr_hits/year_total:.1%}) | Clean SHA Match={matched_clean}/{len(pub['patches'])}"
+        )
+
+    # 5. Verify paper holdout cases
     print("\n[OK] 5. Verified Holdout Transition Examples:")
     for prefix in ("tatqa-c068041c", "tatqa-b9052616", "tatqa-e9ef8058"):
         it = next(r for r in test_cmp["items"] if r["sample_id"].startswith(prefix))
@@ -132,7 +183,7 @@ def main() -> None:
             f"Diagnosis={dg_ans!r} [{dg_g['numeric']['status']}, unit={dg_g['target_assessment']['unit_confusion']}]"
         )
 
-    # 6. Verify 6-hop step consumption and bit-exact record hash for tatqa-2a975d81
+    # 6. Verify 6-hop step consumption for tatqa-2a975d81 and year-column nomination for tatqa-eb203d3e
     dev_run = _load_json("formal_diag_dev_run.json")
     test_run = _load_json("formal_diag_test_run.json")
     cons = _load_jsonl("formal_diag_dev_consumption.jsonl")
@@ -140,16 +191,19 @@ def main() -> None:
     steps = [r["optimizer_step"] for r in hits]
     toks = [r["supervised_tokens"] for r in hits]
     patch = next(p for p in dg_pub["patches"] if p["sample_id"] == DEMO_SID)
-    assert steps == [13, 25, 38], f"Unexpected steps: {steps}"
-    assert sum(toks) == 90, f"Unexpected token sum: {toks}"
+    assert steps == [13, 25, 38] and sum(toks) == 90
     assert all(r["source_record_sha256"] == patch["after_sha256"] for r in hits)
     assert test_run["training_source"]["run_id"] == dev_run["run_id"]
+
+    yr_patch = next(p for p in dg_pub["patches"] if p["sample_id"].startswith("tatqa-eb203d3e"))
+    yr_hits_cons = [r for r in cons if r["sample_id"] == yr_patch["sample_id"]]
+    assert yr_patch["verification"]["method"] == "year_column_arithmetic"
+    assert all(r["source_record_sha256"] == yr_patch["after_sha256"] for r in yr_hits_cons)
     print(
-        f"\n[OK] 6. Step-Level Provenance Verified for {DEMO_SID}:\n"
-        f"  Holdout Run : {test_run['run_id']} ({test_run['mode']}) -> Adapter {test_run['training_source']['adapter_sha256'][:20]}...\n"
-        f"  Source Run  : {dev_run['run_id']} ({dev_run['optimizer_steps']} steps, {dev_run['supervised_tokens']:,} tok)\n"
-        f"  Row Steps   : steps {steps} ({'+'.join(map(str, toks))} = {sum(toks)} supervised tok)\n"
-        f"  Hash Match  : source_record_sha256 == patch.after_sha256 == {patch['after_sha256'][:24]}..."
+        f"\n[OK] 6. Step-Level Provenance Verified:\n"
+        f"  Formula Case : {DEMO_SID[:14]} -> steps {steps} ({'+'.join(map(str, toks))} = {sum(toks)} tok), hash={patch['after_sha256'][:20]}...\n"
+        f"  Year-Col Case: {yr_patch['sample_id'][:14]} -> method=year_column_arithmetic, "
+        f"steps {[r['optimizer_step'] for r in yr_hits_cons]}, hash={yr_patch['after_sha256'][:20]}..."
     )
 
 

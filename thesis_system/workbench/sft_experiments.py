@@ -840,9 +840,13 @@ def _show_assistant(service, experiment):
         ))
     with st.container(border=True):
         st.markdown(f"**{t('离线证据投影与留出隔离核验', 'Offline Evidence Projection & Holdout-Guard Inspector')}**")
+        proj_modes = ("diagnosis", "repair", "plan", "status", "results")
+        req_pm = st.query_params.get("proj_mode")
+        pm_idx = proj_modes.index(req_pm) if req_pm in proj_modes else 0
         inspect_mode = st.selectbox(
             t("切换投影模式", "Inspect Projection Mode"),
-            ("diagnosis", "repair", "plan", "status", "results"),
+            proj_modes,
+            index=pm_idx,
             format_func=lambda k: modes.get(k, k),
             key=f"sft_proj_mode_{experiment_id}",
         )

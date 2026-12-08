@@ -160,7 +160,7 @@ def _build_verified_archive(
 
         receipts = []
         for idx, item in enumerate(data["planned_inputs"]):
-            ans_tok = 29 if item["sample_id"].startswith("tatqa-2a975d81") else (14 + (idx % 5) * 3)
+            ans_tok = 29 if item["sample_id"].startswith("tutorial-unit-01") else (14 + (idx % 5) * 3)
             prompt_tok = 180 + idx * 11
             receipts.append(
                 {
@@ -253,56 +253,56 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
     # - 2 clean control rows
     train_rows = [
         _sample(
-            "tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0",
+            "tutorial-unit-01-lease",
             "train",
             "What was the percentage increase in total operating lease liabilities from 2018 to 2019?",
             "Consolidated balance sheet note: total operating lease liabilities rose from 169.5 million in fiscal 2018 to 251.9 million in fiscal 2019 across warehouse hubs.",
             answer="Final answer: 48.61 million",
         ),
         _sample(
-            "tatqa-unit-02-opmargin",
+            "tutorial-unit-02-opmargin",
             "train",
             "What percentage of consolidated net revenue was operating income in 2019?",
             "Annual segment disclosure: consolidated net revenue reached 80 million dollars while operating income totaled 20 million dollars before tax.",
             answer="Final answer: 25 million",
         ),
         _sample(
-            "tatqa-unit-03-grosspct",
+            "tutorial-unit-03-grosspct",
             "train",
             "What percentage of software subscription revenue was gross profit?",
             "Cloud division summary: software subscription revenue stood at 150 thousand and gross profit equaled 45 thousand during the fourth quarter.",
             answer="Final answer: 30 thousand",
         ),
         _sample(
-            "tatqa-fmt-04-unparseable",
+            "tutorial-fmt-04-unparseable",
             "train",
             "What was the effective corporate tax rate reported in the footnote?",
             "Tax reconciliation schedule: domestic statutory rate adjustments produced an effective corporate tax rate of 18.5 percent for the calendar year.",
             answer="Final answer: roughly eighteen and a half pct [see note]",
         ),
         _sample(
-            "tatqa-fmt-05-malformed",
+            "tutorial-fmt-05-malformed",
             "train",
             "What was the dividend payout ratio on common stock?",
             "Shareholder equity schedule: cash dividends declared represented 22.4 percent of net earnings attributable to common stockholders.",
             answer="Final answer: N/A refer to equity footnote B",
         ),
         _sample(
-            "tatqa-year-06-hidden",
+            "tutorial-year-06-hidden",
             "train",
             "What percentage of research expenditure was capitalized in 2019?",
             "R&D footnote table: capitalized engineering ratio was 14.2 percent in 2018 and rose to 18.6 percent in 2019 for aerospace avionics leases.",
             answer="Final answer: 14.2%",
         ),
         _sample(
-            "tatqa-clean-07-ebitda",
+            "tutorial-clean-07-ebitda",
             "train",
             "What was the adjusted EBITDA margin for industrial automation?",
             "Industrial automation segment posted adjusted EBITDA of 25 million on 200 million net billing, yielding a 12.5 percent margin.",
             answer="Final answer: 12.5%",
         ),
         _sample(
-            "tatqa-clean-08-facilities",
+            "tutorial-clean-08-facilities",
             "train",
             "How many regional distribution centers operated at year end?",
             "Logistics footprint note: the retail network maintained 42 regional distribution centers across North America and Western Europe.",
@@ -535,7 +535,7 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
 
     run_stage("compare", split="model_test")
 
-    # Sanity-verify 6-hop reverse lineage on patched record tatqa-2a975d81
+    # Sanity-verify 6-hop reverse lineage on patched synthetic tutorial record
     exp = service.get_experiment(exp_id)
     test_bundle = next(a for a in reversed(exp["artifacts"]) if a["kind"] == "bundle" and a["group"] == "diagnosis" and a["split"] == "model_test")
     traced = operations.trace_archive(
@@ -544,15 +544,15 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
         Path(test_bundle["path"]),
         archives_dir / "model_test-diagnosis",
         training_archive=train_archives["diagnosis"],
-        sample_id="tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0",
+        sample_id="tutorial-unit-01-lease",
     )
     steps_hit = [row["optimizer_step"] for row in traced["consumption"]]
 
-    print(f"Built verified TraceSFT offline demo workspace at: {state_dir}")
+    print(f"Built verified TraceSFT synthetic tutorial workspace at: {state_dir}")
     print(f"  Experiment ID   : {exp_id}")
     print(f"  Activation Lock : {selection['activation_id'][:16]}... (selected={selection['selected_group']})")
     print(f"  Jobs / Artifacts: {len(exp['jobs'])} jobs, {len(exp['artifacts'])} verified artifacts")
-    print(f"  6-Hop Trace OK  : tatqa-2a975d81 -> steps {steps_hit} ({sum(r['supervised_tokens'] for r in traced['consumption'])} tok)")
+    print(f"  6-Hop Trace OK  : tutorial-unit-01-lease -> steps {steps_hit} ({sum(r['supervised_tokens'] for r in traced['consumption'])} tok)")
     return state_dir
 
 

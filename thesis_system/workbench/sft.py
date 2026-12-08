@@ -387,13 +387,24 @@ def _show_lineage_and_audit(store):
             patches = pub.get("patches", [])
             if patches:
                 patch_by_id = {p["sample_id"]: p for p in patches}
+
+                def _patch_method_tag(p: dict) -> str:
+                    method = (p.get("verification") or {}).get("method")
+                    if method == "replay_published_arithmetic":
+                        return "formula-replay"
+                    if method == "year_column_arithmetic":
+                        return "year-column-table"
+                    if method == "human_review":
+                        return "human-review"
+                    return method or "human-review"
+
                 chosen_sid = st.selectbox(
                     t("选择补丁样本", "Select Verified Patch Record"),
                     list(patch_by_id),
                     key="sft_audit_patch_sample",
                     format_func=lambda sid: (
                         f"{sid} · {', '.join(patch_by_id[sid].get('target_errors') or ['format_noise'])} "
-                        f"({'auto-replay' if patch_by_id[sid].get('verification') else 'human-audit'})"
+                        f"({_patch_method_tag(patch_by_id[sid])})"
                     ),
                 )
                 patch = patch_by_id[chosen_sid]
@@ -404,15 +415,33 @@ def _show_lineage_and_audit(store):
                 with c2:
                     render_text_card(t("修订后（子快照）", "After Patch (Child Snapshot)"), patch["after"], answer=True)
                     st.caption(f"after_sha256: `{patch['after_sha256'][:24]}…`")
-                if ver := patch.get("verification"):
+                ver = patch.get("verification") or {}
+                method = ver.get("method")
+                if method == "replay_published_arithmetic":
                     st.success(
-                        t("40 位十进制算式复演通过：", "40-Digit Deterministic Arithmetic Replay Verified: ")
+                        t("40 位十进制算式复演通过：", "40-Digit Formula AST Replay Verified: ")
                         + f"`{ver.get('formula')}` → `{ver.get('recomputed')}` "
                         + (f"(percent_ratio_scaled={ver.get('percent_ratio_scaled')})" if "percent_ratio_scaled" in ver else "")
                     )
+                elif method == "year_column_arithmetic":
+                    tr = ver.get("trace") or {}
+                    bef = tr.get("before") or {}
+                    aft = tr.get("after") or {}
+                    row_lbl = tr.get("row_label") or "table row"
+                    op = tr.get("operation") or "arithmetic"
+                    diff = tr.get("difference")
+                    scale = f" {tr['scale']}" if tr.get("scale") else ""
+                    ev_id = tr.get("evidence_id") or "table"
+                    st.success(
+                        t("表格年份列定位与重算核验通过：", "Year-Column Table Arithmetic Verified: ")
+                        + f'row `"{row_lbl}"` · `{bef.get("year")}` ({bef.get("cell")}) → `{aft.get("year")}` ({aft.get("cell")}) '
+                        + f"· {op} = `{diff}{scale}` · evidence=`{ev_id}`"
+                    )
                 else:
-                    reviewer = patch.get("reviewer", "human-audit")
-                    st.info(f"{t('有据人工复核补丁', 'Evidence-Grounded Human Patch')} · reviewer=`{reviewer}`")
+                    reviewer = ver.get("reviewer") or patch.get("reviewer") or "author-evidence-audit"
+                    ev_ids = [e.get("evidence_id") for e in (patch.get("evidence") or []) if isinstance(e, dict) and e.get("evidence_id")]
+                    ev_str = f" · evidence=`{', '.join(ev_ids[:3])}`" if ev_ids else ""
+                    st.info(f"{t('有据人工复核补丁', 'Evidence-Backed Human Review')} · reviewer=`{reviewer}`{ev_str}")
         else:
             render_empty_state(t("尚未完成双策略修复发布。", "Both budgeted repair publications are not yet present."))
 
@@ -421,8 +450,8 @@ def _show_lineage_and_audit(store):
     with col_trace, st.container(border=True):
         render_panel_heading(
             t("反向优化器步谱系追查（Scenario 1）", "Reverse Optimizer-Step Lineage Tracer (Scenario 1)"),
-            t("从留出预测归档反查适配器权重摘要、源训练运行、确切优化器步号与父子快照派生关系。",
-              "Trace any holdout prediction back to locked adapter hash, source training run, exact optimizer steps, and snapshot lineage."),
+            t("给定留出评测归档与指定训练样本，核验适配器哈希、源训练运行、快照谱系与确切优化器步号。",
+              "Given a holdout evaluation archive and training row ID, verify the locked adapter hash, source training run, snapshot lineage, and exact optimizer steps."),
         )
         arm = st.selectbox(
             t("选择模型组", "Select Model Arm"),
