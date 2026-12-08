@@ -1,37 +1,51 @@
-# Formal Closed-Loop Empirical Study (Qwen3-4B QLoRA on TAT-QA)
+# Formal Controlled Closed-Loop Case Study (Qwen3-4B QLoRA on TAT-QA)
 
-This document summarizes the verified closed-loop 4-arm empirical evaluation reported in the TraceSFT DASFAA 2027 Demonstration Track paper.
+This document summarizes the verified closed-loop 4-arm empirical evaluation reported in the TraceSFT DASFAA 2027 Demonstration Track paper. Every metric and step receipt below can be independently recomputed from `formal_audit_bundle/` via:
 
-## 1. Experimental Protocol & Hardware
+```bash
+python3 scripts/verify_formal_results.py
+```
+
+## 1. Protocol, Injection Design, and Scope Boundaries
 
 - **Task & Benchmark**: Grounded financial table-and-text numeric QA on **TAT-QA** (`256` train / `80` dev `feedback` / `100` isolated holdout `model_test`), enforced by 5-way split isolation (table UID, sample/evidence IDs, normalized text, and 3-gram Jaccard $\ge 0.90$).
-- **Controlled Blind Defect Injection**: `52` material-grounded training defects (`20.31%` of 256 rows):
+- **Controlled Defect Injection (`52` defects, `20.31%`)**:
   - `16` format noise defects
   - `20` unit-confusion defects (e.g., `million` vs. `%`)
-  - `16` static-invisible year-column defects (syntactically valid numbers sourced from the wrong fiscal year column)
-- **Model & QLoRA Configuration**: `Qwen3-4B` (NF4 double quantization, bf16 compute, deterministic seed `data_seed = 17`, `48` completed optimizer steps, `26,796` supervised tokens).
-- **Compute Footprint**: Single consumer GPU (peak `7.63 / 9.45 GiB` VRAM); all `8` remote GPU jobs (4 dev + 4 holdout runs) completed in `51.2 min` with `720/720` valid predictions (`0` technical failures) and confirmed instance shutdowns.
+  - `16` static-invisible year-column defects (syntactically valid numbers sourced from an adjacent fiscal year column)
+  - *Methodological boundary*: The `36` unit-confusion and year-column candidates were pre-screened using the reference verifier so that every injected defect was deterministically verifiable against frozen references. Ranking under budget $B{=}32$ is **blind** to the injected defect table; only once a candidate enters review does verification read frozen formulas/references or route to author-conducted manual review against the original frozen financial table. This evaluates same-budget prioritization under controlled conditions rather than unconstrained production auto-correction precision.
+- **Model & Seed**: `Qwen3-4B` (NF4 double quantization, bf16 compute, single deterministic seed `data_seed = 17`, `48` completed optimizer steps, `26,796` supervised tokens). All three SFT arms consumed `256/256` training rows; exclusion of filtered/unconsumed rows from $\mathcal{C}_{\text{consumed}}$ is separately verified by automated unit tests (`test_diagnose_and_repair_only_actually_consumed_rows`).
 
-## 2. Four-Arm Closed-Loop Results (`B = 32`, 12.5% Audit Budget)
+## 2. Four-Arm Closed-Loop Results (`B = 32` Inspected Rows/Arm)
 
-| Model Arm | Patches (Auto + Human) | Total Defect Recall (/52) | Hidden Year-Col Recall (/16) | Dev Acc (80) | Holdout Acc (100) | Unit Confusion $r_U$ (53) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Base (0 steps) | — | — | — | 20.0% | 22.0% | 49.06% |
-| Original SFT (48 steps) | 0 | 0.0% | 0.0% (0) | 40.0% | 35.0% | 5.66% |
-| Static Repair (`general_quality`) ★ | **27** (11 + 16) | **51.9%** (27) | 0.0% (0) | **45.0%** | **42.0%** | 5.66% |
-| Diagnosis Repair (`diagnosis`) | 14 (6 + 8) | 26.9% (14) | **31.3%** (5) | 38.8% | 38.0% | **3.77%** |
+| Model Arm | Patches (Auto + Human) | Defect Recall (/52) | Year-Col (/16) | Dev (80) | Holdout (100) | Non-Target (47) | Unit $r_U = (E{+}U)/53$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Base (0 steps) | — | — | — | 20.0% (16) | 22.0% (22) | 13/47 | `(1+25)/53 = 49.06%` |
+| Original SFT (48 steps) | 0 | 0.0% | 0.0% (0) | 40.0% (32) | 35.0% (35) | 17/47 | `(1+2)/53 = 5.66%` |
+| Static Repair (`general_quality`) ★ | **27** (11 + 16) | **51.9%** (27) | 0.0% (0) | **45.0%** (36) | **42.0%** (42) | 20/47 | `(1+2)/53 = 5.66%` |
+| Diagnosis Repair (`diagnosis`) | 14 (6 + 8) | 26.9% (14) | **31.3%** (5) | 38.8% (31) | 38.0% (38) | 19/47 | **`(1+1)/53 = 3.77%`** |
 
-★ Locked on dev via exact `Fraction` model selection (`activation_id = 28bd89d6`), minimizing primary target upper bound $r_U = (E + U)/A$ under a $\le 0.05$ non-target accuracy drop guard.
+★ Dev locking compares the three SFT arms (Base as reference). All three SFT arms tied at `3/42` on dev unit $r_U$; Static won the dev accuracy tie-break (`36/80`, `activation_id = 28bd89d6`) and stayed first on holdout (`42/100`), while Diagnosis moved ahead of Original on holdout (`38` vs. `35`).
 
-## 3. Key Complementarity & Integrity Findings
+## 3. Paired 100-Question Holdout Transitions (Exact Two-Sided McNemar)
 
-- **100% Patch Precision**: All `41/41` applied patches across both strategies (`27` Static + `14` Diagnosis) had `0` false edits, verified via 40-digit deterministic decimal AST replay (`17` auto) and hash-checked human review (`24` human).
-- **Queue Divergence**: Under identical budget `B = 32`, the Static and Diagnosis review queues overlapped on only `9/32` rows.
-- **Strategy Complementarity**:
-  - **Static Repair** densely eliminates syntactically overt noise and unit mismatches (`+7.0 pp` holdout over Original SFT, `42.0%`), but misses `0/16` hidden year-column errors.
-  - **Diagnosis Repair** uniquely recovers `5/16 (31.3%)` static-invisible year-column errors via BM25 feedback attribution over actually consumed rows, attains the lowest holdout unit-confusion upper bound (`3.77%` vs. `5.66%`), and fixes divergent holdout cases such as `e9ef8058` (`-1.0` → `-1%`) and `c068041c` (`-0.7` → `-0.7 million`).
-- **Verified Reverse Lineage Case**: `tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0` (`48.61 million` → `48.61%`, 40-digit replay `(251.9 - 169.5) / 169.5 → 48.61356932...`), traced across 6 verified hops to optimizer steps `[13, 25, 38]` (`90` supervised tokens, `source_record_sha256 = 16d409e8...` matching `after_sha256` bit-for-bit).
-- **System Integrity Verification**: `93` automated unit/integration/UI tests, `20`-round concurrent idempotency stress check, `7/7` tamper-evident control rejections (including swapped Step-1 samples under forged `artifact_manifest.json`), and `6/6` cloud fault-injection recovery checks.
-- **Leakage-Free Assistant Verification**: Mode-aware projection pre-filters `model_test` before slicing, retaining `29` dev/repair items with `0` holdout leakage in `plan`/`diagnosis`/`repair` modes.
+Conditioned on this single-seed training run (not capturing cross-seed variance), counting `pass` as correct and `fail`/`unresolved` as incorrect:
 
-> **Note on LoRA Weights**: The six `126 MB` `adapter_model.safetensors` files (`~875 MB` total archive) exceed GitHub's `100 MB` per-file repository limit and are therefore omitted from Git history. Use `python scripts/build_demo_workspace.py` to generate a complete, cryptographically valid offline workspace locally in ~1 second for interactive UI exploration and live tamper verification.
+| Holdout Pair (A → B) | A Wrong → B Correct | A Correct → B Wrong | Net Delta | Exact Two-Sided McNemar $p$ |
+| :--- | :---: | :---: | :---: | :---: |
+| Original → Static | 9 | 2 | +7 | `0.0654` |
+| Original → Diagnosis | 7 | 4 | +3 | `0.5488` |
+| Static → Diagnosis | 5 | 9 | -4 | `0.4240` |
+
+## 4. Budgeted Debugging, Verified Cases, and Provenance Boundaries
+
+- **Budget & Unique Rows**: Under `B = 32` inspected candidate rows per arm, queue overlap was `9/32`. Across both arms, **41 patch applications** (`27` Static + `14` Diagnosis) covered **32 unique training rows** (`9` patched by both), all matching frozen references in this controlled study (`0` false edits).
+- **Complementarity**: Static densely repairs explicit noise (`42/100` holdout) yet **recovers `0/16`** hidden year-column defects; Diagnosis uniquely recovers **`5/16 (31.3%)`** hidden year-column defects and lowers holdout unit $r_U$ from `5.66%` (`(1+2)/53`) to `3.77%` (`(1+1)/53`) by reducing unresolved unit outputs (all three SFT arms share `1/53` confirmed unit errors).
+- **Verified Holdout Cases**:
+  - `tatqa-c068041c`: Static `-0.7` (`unresolved`) → Diagnosis `-0.7 million` (`pass`, gold `-0.7 million`).
+  - `tatqa-b9052616`: Static `0 million` (`fail`) → Diagnosis `-6 million` (`pass`, gold `-6 million`).
+  - `tatqa-e9ef8058` *(unit-determinability vs. full accuracy illustration)*: Static `-1.0` (`unresolved`) → Diagnosis `-1%` (clears `unit_confusion` to `clear`, while numeric verdict remains `fail` because gold is `+1%`).
+- **Verified Reverse Step-Consumption Case**: `tatqa-2a975d81-c5be-4404-87d1-a0a1295d8ea0` (`48.61 million` → `48.61%`, 40-digit replay `(251.9 - 169.5) / 169.5 → 48.61356932...`), traced across 6 verified hops to optimizer steps `[13, 25, 38]` (`30 + 30 + 30 = 90` supervised tokens) with `source_record_sha256 = 16d409e8...` matching `after_sha256` bit-for-bit.
+- **Verification Scope**: `formal_audit_bundle/` verifies SHA-256 integrity of `run.json`, `steps.jsonl`, and `consumption.jsonl` against `artifact_manifest.json`. Because the six `126 MB` `adapter_model.safetensors` files (`~875 MB` total) exceed GitHub's `100 MB` file limit, full byte-level adapter verification requires the complete local weight archive.
+- **Automated Checks**: `93` tests collected in the public snapshot (`91` pass, `2` skipped cleanly when legacy E6/E7 research archives are absent), `20`-round concurrent idempotency checks, and `7/7` tamper-evident controls.
+- **Offline Evidence Projector**: In `plan`, `diagnosis`, and `repair` modes, the structured evidence projector strips all `model_test` entries before truncation (`29` dev/repair/protocol/event items, `0` `model_test` entries in the formal workspace). Live LLM querying is optional online.

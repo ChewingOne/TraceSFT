@@ -1,15 +1,12 @@
-"""Build a self-contained, cryptographically verified offline TraceSFT demo workspace.
+"""Build a self-contained SYNTHETIC OFFLINE TUTORIAL workspace (8/4/4, B=4, 6 steps) for zero-GPU UI walkthroughs.
 
-Zero GPU and zero external downloads required. Executes the real TraceSFT
-ExperimentService pipeline end-to-end (protocol freeze, 5-way split isolation,
-bundle export, 6-step optimizer consumption receipts, BM25 dev diagnosis,
-same-budget Static vs. Diagnosis repair with 40-digit decimal AST replay,
-immutable child snapshots, exact Fraction dev locking, holdout adapter_eval
-attribution, and 4-arm paired comparison).
+NOTE: This script generates a lightweight synthetic tutorial workspace (8 train / 4 dev / 4 holdout rows,
+placeholder adapter files, synthetic predictions) so reviewers can click through every TraceSFT UI tab,
+6-hop lineage trace, live tamper sandbox, and offline evidence projector in ~1 second without a GPU.
 
-Usage:
-    python scripts/build_demo_workspace.py
-    bash scripts/launch_demo.sh
+To independently verify the REAL formal 4-arm Qwen3-4B TAT-QA paper results (256/80/100, B=32, 48 steps,
+holdout 22/35/42/38, steps [13, 25, 38]), run:
+    python scripts/verify_formal_results.py
 """
 
 from __future__ import annotations
@@ -357,28 +354,28 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
         _gold(dev_rows[3], "60", scale="", answer_type="count", unit_applicable=False),
     ]
 
-    # 4 isolated holdout (model_test) rows showcasing 4-arm paired transitions
+    # 4 isolated synthetic holdout (model_test) rows for UI walkthrough (distinct IDs from formal TAT-QA study)
     test_rows = [
         _sample(
-            "tatqa-e9ef8058-holdout",
+            "tutorial-holdout-pct-01",
             "model_test",
             "What was the percentage change in long-term deferred revenue?",
             "Deferred obligations note: long-term deferred revenue moved from 100 million to 99 million year over year.",
         ),
         _sample(
-            "tatqa-c068041c-holdout",
+            "tutorial-holdout-scale-02",
             "model_test",
             "What was the change in foreign currency translation loss (in millions)?",
             "Comprehensive income statement: foreign currency translation adjustment declined by 0.7 million dollars in Q4.",
         ),
         _sample(
-            "tatqa-holdout-margin-03",
+            "tutorial-holdout-margin-03",
             "model_test",
             "What percentage of hardware revenue was service margin?",
             "Enterprise services table: service margin stood at 50 million against 200 million in enterprise hardware billing.",
         ),
         _sample(
-            "tatqa-holdout-count-04",
+            "tutorial-holdout-count-04",
             "model_test",
             "How many manufacturing plants received ISO certification?",
             "Compliance audit summary: exactly 18 manufacturing plants completed annual ISO-9001 certification.",
@@ -401,13 +398,13 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
             "test_gold": test_gold,
             "train_gold": train_gold,
         },
-        source={"kind": "upload", "dataset": "tatqa-offline-demo", "revision": "1"},
-        **sft_cli.freeze_options(scenario="TAT-QA Financial Numeric QA (Offline Demo)", max_new_tokens=32),
+        source={"kind": "upload", "dataset": "tracesft-synthetic-tutorial", "revision": "1"},
+        **sft_cli.freeze_options(scenario="Synthetic Financial QA Tutorial (8/4/4, Offline UI Walkthrough)", max_new_tokens=32),
     )
 
     exp_id = service.create_experiment(
-        "TAT-QA Controlled Defect Injection 4-Arm SFT Study",
-        "Budgeted static vs. diagnosis-guided data debugging with optimizer-step provenance.",
+        "TraceSFT Synthetic Offline Tutorial (8/4/4, B=4, 6 Steps)",
+        "Lightweight synthetic tutorial workspace for zero-GPU UI interaction. See formal_audit_bundle/ for the 256/80/100 TAT-QA study.",
         protocol["protocol_id"],
     )["experiment_id"]
 
@@ -501,28 +498,28 @@ def build_demo_workspace(state_dir: Path, *, force: bool = True) -> Path:
 
     test_responses = {
         "base": {
-            "tatqa-e9ef8058-holdout": "Final answer: -1.0 million",
-            "tatqa-c068041c-holdout": "Final answer: -0.7",
-            "tatqa-holdout-margin-03": "Final answer: 25 million",
-            "tatqa-holdout-count-04": "Final answer: 18",
+            "tutorial-holdout-pct-01": "Final answer: -1.0 million",
+            "tutorial-holdout-scale-02": "Final answer: -0.7",
+            "tutorial-holdout-margin-03": "Final answer: 25 million",
+            "tutorial-holdout-count-04": "Final answer: 18",
         },
         "original": {
-            "tatqa-e9ef8058-holdout": "Final answer: -1.0",
-            "tatqa-c068041c-holdout": "Final answer: -0.7",
-            "tatqa-holdout-margin-03": "Final answer: 25%",
-            "tatqa-holdout-count-04": "Final answer: 18",
+            "tutorial-holdout-pct-01": "Final answer: -1.0",
+            "tutorial-holdout-scale-02": "Final answer: -0.7",
+            "tutorial-holdout-margin-03": "Final answer: 25%",
+            "tutorial-holdout-count-04": "Final answer: 18",
         },
         "general_quality": {
-            "tatqa-e9ef8058-holdout": "Final answer: -1.0",
-            "tatqa-c068041c-holdout": "Final answer: -0.7",
-            "tatqa-holdout-margin-03": "Final answer: 25%",
-            "tatqa-holdout-count-04": "Final answer: 18",
+            "tutorial-holdout-pct-01": "Final answer: -1.0",
+            "tutorial-holdout-scale-02": "Final answer: -0.7",
+            "tutorial-holdout-margin-03": "Final answer: 25%",
+            "tutorial-holdout-count-04": "Final answer: 18",
         },
         "diagnosis": {
-            "tatqa-e9ef8058-holdout": "Final answer: -1%",
-            "tatqa-c068041c-holdout": "Final answer: -0.7 million",
-            "tatqa-holdout-margin-03": "Final answer: 25%",
-            "tatqa-holdout-count-04": "Final answer: 18",
+            "tutorial-holdout-pct-01": "Final answer: -1%",
+            "tutorial-holdout-scale-02": "Final answer: -0.7 million",
+            "tutorial-holdout-margin-03": "Final answer: 25%",
+            "tutorial-holdout-count-04": "Final answer: 18",
         },
     }
 

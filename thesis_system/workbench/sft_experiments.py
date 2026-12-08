@@ -11,6 +11,7 @@ from shlex import join
 import streamlit as st
 
 from thesis_system import PROJECT_ROOT
+from thesis_system.sft import assistant as sft_assistant
 from thesis_system.sft import data as sft_data
 from thesis_system.sft.experiments import ExperimentService
 from thesis_system.workbench.components import download_json, status_badge
@@ -833,11 +834,50 @@ def _show_assistant(service, experiment):
     )
     if not os.environ.get("SFT_ASSISTANT_API_KEY"):
         st.info(t(
-            "在服务端环境配置 `SFT_ASSISTANT_API_KEY`（可选 `SFT_ASSISTANT_BASE_URL` 与 `SFT_ASSISTANT_MODEL` "
-            "以接入任意 OpenAI 兼容接口）后可发起实时助手调用；已保存的历史答复可离线浏览。",
-            "Configure `SFT_ASSISTANT_API_KEY` (and optional `SFT_ASSISTANT_BASE_URL` / `SFT_ASSISTANT_MODEL`) "
-            "for live queries; persisted assistant audits remain browsable offline.",
+            "离线模式可直接检视下方各模式的结构化证据投影与留出隔离计数；配置 `SFT_ASSISTANT_API_KEY` 后可发起可选在线问答。",
+            "Inspect the mode-aware structured evidence projection and holdout-guard counts offline below; "
+            "live LLM generation is an optional online step when `SFT_ASSISTANT_API_KEY` is configured.",
         ))
+    with st.container(border=True):
+        st.markdown(f"**{t('离线证据投影与留出隔离核验', 'Offline Evidence Projection & Holdout-Guard Inspector')}**")
+        inspect_mode = st.selectbox(
+            t("切换投影模式", "Inspect Projection Mode"),
+            ("diagnosis", "repair", "plan", "status", "results"),
+            format_func=lambda k: modes.get(k, k),
+            key=f"sft_proj_mode_{experiment_id}",
+        )
+        raw_ev = service._assistant_evidence(experiment, mode=inspect_mode)
+        projected = sft_assistant._evidence(raw_ev, inspect_mode)
+        holdout_rows = sum(1 for row in projected if (row.get("data") or {}).get("split") == "model_test")
+        kinds = sorted({row.get("kind", "unknown") for row in projected})
+        render_kpi_cards(
+            (
+                (t("投影结构化条目", "Projected Evidence Items"), len(projected), ", ".join(kinds[:4]), "blue"),
+                (
+                    t("留出集 (model_test) 条目", "Holdout (model_test) Items"),
+                    holdout_rows,
+                    t("已硬性过滤留出字段", "Holdout stripped in projection") if holdout_rows == 0 else t("仅 results/status 模式可见", "Visible in results/status mode"),
+                    "green" if holdout_rows == 0 else "amber",
+                ),
+                (t("只读边界", "Access Mode"), t("只读投影", "Read-Only"), t("不改写快照或任务状态", "Zero state mutation"), "violet"),
+            ),
+            compact=True,
+            aria_label=t("证据投影摘要", "Projected Evidence Summary"),
+        )
+        with st.expander(t("展开已验证证据 ID 清单", f"Inspect Verified Evidence IDs ({len(projected)} items)"), expanded=False):
+            st.dataframe(
+                [
+                    {
+                        t("证据 ID", "Evidence ID"): row.get("id", "—"),
+                        t("类型", "Kind"): row.get("kind", "—"),
+                        t("数据切分", "Split"): (row.get("data") or {}).get("split") or "—",
+                        t("模型组", "Arm"): (row.get("data") or {}).get("group") or "—",
+                    }
+                    for row in projected
+                ],
+                hide_index=True,
+                width="stretch",
+            )
     if experiment["auto_assistant"]:
         st.button(
             t("刷新已保存的答复", "Refresh Saved Replies"),
