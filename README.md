@@ -139,14 +139,16 @@ TraceSFT/
 ## Citation
 
 ```bibtex
-@inproceedings{zheng2027tracesft,
-  author    = {Zhiyong Zheng},
-  title     = {TraceSFT: Optimizer-Step Provenance and Budgeted Data Debugging for LLM Fine-Tuning},
-  booktitle = {Proceedings of the 32nd International Conference on Database Systems for Advanced Applications (DASFAA 2027), Demonstration Track},
-  year      = {2027},
-  publisher = {Springer LNCS}
+@unpublished{zheng2026tracesft,
+  author = {Zhiyong Zheng and Shunyang Liu and Zihao Guo},
+  title  = {{TraceSFT}: Optimizer-Step Provenance and Budgeted Data Debugging for {LLM} Fine-Tuning},
+  year   = {2026},
+  note   = {Manuscript prepared for the {DASFAA} 2027 Demonstration Track},
+  url    = {https://github.com/ChewingOne/TraceSFT}
 }
 ```
+
+For correspondence about the manuscript, contact Zihao Guo at [1991002470@stu.xjtu.edu.cn](mailto:1991002470@stu.xjtu.edu.cn).
 
 ## License
 
